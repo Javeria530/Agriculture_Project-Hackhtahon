@@ -16,17 +16,18 @@ export default function HomePage() {
   const { dark, toggleDark } = useTheme();
   const t = getThemeTokens(dark);
 
-  const [form, setForm] = useState({ n: '', p: '', k: '', ph: '' });
-  const [result, setResult] = useState(null);
+  const [form, setForm]       = useState({ n: '', p: '', k: '', ph: '' });
+  const [result, setResult]   = useState(null);
   const [loading, setLoading] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [activeDay, setActiveDay] = useState(null);
+  const [apiError, setApiError]   = useState(null);
 
-  const analyze = useCallback(() => {
-    const n = parseFloat(form.n);
-    const p = parseFloat(form.p);
-    const k = parseFloat(form.k);
+  const analyze = useCallback(async () => {
+    const n  = parseFloat(form.n);
+    const p  = parseFloat(form.p);
+    const k  = parseFloat(form.k);
     const ph = parseFloat(form.ph);
     if ([n, p, k, ph].some(isNaN)) return;
 
@@ -34,15 +35,19 @@ export default function HomePage() {
     setRevealed(false);
     setResult(null);
     setActiveDay(null);
-
+    setApiError(null);
     if (window.speechSynthesis) window.speechSynthesis.cancel();
     setSpeaking(false);
 
-    setTimeout(() => {
-      setResult(analyzeAndBuild(n, p, k, ph));
-      setLoading(false);
+    try {
+      const res = await analyzeAndBuild(n, p, k, ph);
+      setResult(res);
       setTimeout(() => setRevealed(true), 60);
-    }, 1400);
+    } catch (e) {
+      setApiError('❌ ' + e.message);
+    } finally {
+      setLoading(false);
+    }
   }, [form]);
 
   const speak = useCallback(() => {
@@ -52,13 +57,14 @@ export default function HomePage() {
       setSpeaking(false);
       return;
     }
-
-    const txt = `ZameenAI natija. Zameen ki halat: ${CFG[result.cls].label}. Recommended faslen: ${result.crops.slice(0, 3).join(', ')}.`;
+    const label = CFG[result.cls]?.label ?? result.cls;
+    const crops = result.crops.slice(0, 3).join(', ');
+    const conf  = result.confidence ? ` Confidence: ${result.confidence} percent.` : '';
+    const txt   = `ZameenAI natija. Zameen ki halat: ${label}. Recommended faslen: ${crops}.${conf}`;
     const u = new SpeechSynthesisUtterance(txt);
-    u.lang = 'en-US';
-    u.rate = 0.88;
+    u.lang  = 'en-US';
+    u.rate  = 0.88;
     u.onend = () => setSpeaking(false);
-
     setSpeaking(true);
     window.speechSynthesis.speak(u);
   }, [result, speaking]);
@@ -67,13 +73,15 @@ export default function HomePage() {
     setResult(null);
     setForm({ n: '', p: '', k: '', ph: '' });
     setRevealed(false);
+    setApiError(null);
     if (window.speechSynthesis) window.speechSynthesis.cancel();
     setSpeaking(false);
   };
 
   const S = {
-    wrap: { minHeight: '100vh', background: t.bg, fontFamily: "'DM Sans',sans-serif", color: t.text, transition: 'background .3s,color .3s' },
-    main: { maxWidth: 820, margin: '0 auto', padding: '20px 14px' },
+    wrap:      { minHeight: '100vh', background: t.bg, fontFamily: "'DM Sans',sans-serif", color: t.text, transition: 'background .3s,color .3s' },
+    main:      { maxWidth: 820, margin: '0 auto', padding: '20px 14px' },
+    errBanner: { background: '#fef3c7', border: '1px solid #f59e0b', borderRadius: 10, padding: '10px 14px', fontSize: 12, color: '#92400e', marginBottom: 14 },
   };
 
   return (
@@ -91,6 +99,8 @@ export default function HomePage() {
       <main style={S.main}>
         <FarmerTip tip={TIPS[tipIdx]} dark={dark} t={t} />
         <InputForm form={form} setForm={setForm} onAnalyze={analyze} loading={loading} t={t} />
+
+        {apiError && <div style={S.errBanner}>{apiError}</div>}
 
         {loading && (
           <div style={{ display: 'flex', gap: 7, justifyContent: 'center', padding: '28px 0' }}>
@@ -124,3 +134,4 @@ export default function HomePage() {
     </div>
   );
 }
+
